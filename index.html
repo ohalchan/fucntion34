@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="모바일 전광판">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>모바일 전광판</title>
+  <style>
+    :root { color-scheme: dark; --accent: #53e2aa; --panel: #101c2e; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #07111f; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+    body { min-height: 100dvh; color: #f5f8ff; }
+    button, input, select { font: inherit; }
+    .settings { min-height: 100dvh; overflow-y: auto; overscroll-behavior-y: contain; padding: calc(18px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom)); }
+    .settings-inner { width: min(100%, 680px); margin: 0 auto; }
+    .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: .82rem; font-weight: 800; letter-spacing: .03em; }
+    h1 { margin: 0; font-size: clamp(1.8rem, 7vw, 2.7rem); line-height: 1.15; }
+    .intro { color: #adc0db; line-height: 1.55; margin: 10px 0 22px; }
+    .card { background: linear-gradient(145deg, rgba(25, 42, 67, .98), rgba(12, 23, 39, .98)); border: 1px solid #294360; border-radius: 22px; padding: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, .25); }
+    .field { display: grid; gap: 9px; margin: 0 0 18px; }
+    .field:last-of-type { margin-bottom: 0; }
+    label, .label { font-weight: 750; font-size: .95rem; }
+    textarea, select, input[type="text"] { width: 100%; border: 1px solid #3c5875; background: #081523; color: white; border-radius: 12px; padding: 13px; outline: none; }
+    textarea { min-height: 92px; resize: vertical; line-height: 1.45; }
+    textarea:focus, select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(83, 226, 170, .16); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    input[type="color"] { width: 100%; height: 50px; padding: 4px; border: 1px solid #3c5875; border-radius: 12px; background: #081523; cursor: pointer; }
+    .range-wrap { display: flex; align-items: center; gap: 12px; }
+    input[type="range"] { accent-color: var(--accent); width: 100%; }
+    output { min-width: 56px; text-align: right; color: var(--accent); font-weight: 800; }
+    .run { width: 100%; margin-top: 22px; padding: 16px 20px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #53e2aa, #49afd4); color: #041019; cursor: pointer; font-weight: 900; font-size: 1.05rem; box-shadow: 0 10px 25px rgba(73, 175, 212, .24); }
+    .hint { margin: 15px 2px 0; color: #8fa7c5; font-size: .86rem; line-height: 1.5; }
+
+    /* 실행 화면: 세로 기기에서는 내부 무대를 90도 회전해 가로 전광판처럼 사용합니다. */
+    .board-layer { display: none; position: fixed; inset: 0; z-index: 20; background: #000; overflow: hidden; touch-action: none; }
+    body.board-open { overflow: hidden; touch-action: none; }
+    body.board-open .settings { display: none; }
+    body.board-open .board-layer { display: block; }
+    .stage { position: absolute; inset: 0; overflow: hidden; background: var(--board-bg, #000); }
+    .safe-stage { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+    .message { flex: 0 0 auto; width: max-content; max-width: none; color: var(--board-color, #fff); font-weight: 900; letter-spacing: .01em; white-space: pre; line-height: 1.22; padding-block: .13em .22em; will-change: transform, opacity; text-rendering: optimizeLegibility; }
+    .moving { animation-duration: var(--speed, 10s); animation-timing-function: linear; animation-iteration-count: infinite; }
+    .left { animation-name: move-left; }
+    .right { animation-name: move-right; }
+    .blink { animation: blink 1s steps(2, jump-none) infinite; }
+    .still { transform: none; }
+    @keyframes move-left { from { transform: translateX(var(--start-x)); } to { transform: translateX(var(--end-x)); } }
+    @keyframes move-right { from { transform: translateX(var(--end-x)); } to { transform: translateX(var(--start-x)); } }
+    @keyframes blink { 50% { opacity: .08; } }
+    .exit { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); z-index: 30; width: 45px; height: 45px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(0,0,0,.42); color: white; font-size: 1.5rem; cursor: pointer; opacity: .74; }
+    .exit:active { opacity: 1; }
+    @media (orientation: portrait) {
+      .stage { width: 100dvh; height: 100vw; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(90deg); transform-origin: center; }
+      .exit { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="settings" id="settings">
+    <div class="settings-inner">
+      <p class="eyebrow">개발자: 남원여자고등학교 오알찬</p>
+      <h1>모바일 전광판</h1>
+      <p class="intro">문구를 입력하고 실행하세요. 화면 크기와 텍스트 길이에 맞춰 글자 크기를 자동으로 조절합니다.</p>
+      <section class="card" aria-label="전광판 설정">
+        <div class="field"><label for="text">출력할 문구</label><textarea id="text" maxlength="200" placeholder="전광판에 표시할 문구를 입력하세요">환영합니다!</textarea></div>
+        <div class="row">
+          <div class="field"><label for="textColor">글씨 색상</label><input id="textColor" type="color" value="#ffffff"></div>
+          <div class="field"><label for="bgColor">배경 색상</label><input id="bgColor" type="color" value="#000000"></div>
+        </div>
+        <div class="field"><label for="effect">글자 효과</label><select id="effect"><option value="left">왼쪽으로 이동</option><option value="right">오른쪽으로 이동</option><option value="blink">깜빡임</option><option value="still">정지</option></select></div>
+        <div class="field"><span class="label">글자 움직임 속도</span><div class="range-wrap"><input id="speed" type="range" min="1" max="20" value="8" aria-label="글자 움직임 속도"><output id="speedValue" for="speed">8초</output></div></div>
+        <button class="run" id="run" type="button">전광판 실행하기</button>
+      </section>
+      <p class="hint">실행 중에는 화면을 한 번 누른 뒤 오른쪽 위 × 버튼 또는 ESC 키로 설정으로 돌아갈 수 있습니다.</p>
+    </div>
+  </main>
+
+  <section class="board-layer" id="board" aria-label="전광판" aria-live="polite">
+    <div class="stage" id="stage"><div class="safe-stage" id="safeStage"><div class="message" id="message"></div></div></div>
+    <button class="exit" id="exit" type="button" aria-label="설정으로 돌아가기">×</button>
+  </section>
+
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const text = $('text'), textColor = $('textColor'), bgColor = $('bgColor');
+      const effect = $('effect'), speed = $('speed'), speedValue = $('speedValue');
+      const board = $('board'), stage = $('stage'), safeStage = $('safeStage'), message = $('message');
+      let open = false, resizeTimer;
+
+      speed.addEventListener('input', () => speedValue.value = `${speed.value}초`);
+
+      // 실제 렌더링 폭/높이를 기준으로 이진 탐색하여, 어떤 화면에서도 문구가 세로로 잘리지 않도록 맞춥니다.
+      function fitText() {
+        if (!open) return;
+        message.style.fontSize = '12px';
+        const availableHeight = Math.max(1, safeStage.clientHeight);
+        const availableWidth = Math.max(1, safeStage.clientWidth);
+        const staticMode = effect.value === 'still' || effect.value === 'blink';
+        let low = 8, high = Math.max(16, Math.floor(availableHeight * .88)), best = low;
+        while (low <= high) {
+          const mid = Math.floor((low + high) / 2);
+          message.style.fontSize = `${mid}px`;
+          const fitsHeight = message.getBoundingClientRect().height <= availableHeight;
+          const fitsWidth = !staticMode || message.getBoundingClientRect().width <= availableWidth;
+          if (fitsHeight && fitsWidth) { best = mid; low = mid + 1; } else high = mid - 1;
+        }
+        message.style.fontSize = `${best}px`;
+        const distance = stage.clientWidth + message.getBoundingClientRect().width;
+        message.style.setProperty('--start-x', `${stage.clientWidth}px`);
+        message.style.setProperty('--end-x', `${-message.getBoundingClientRect().width}px`);
+        // 짧은 문구도 너무 빨리 지나가지 않도록 실제 이동 거리로 시간을 보정합니다.
+        const seconds = Math.max(1, Number(speed.value) * distance / Math.max(360, stage.clientWidth));
+        message.style.setProperty('--speed', `${seconds}s`);
+      }
+
+      function launch() {
+        const value = text.value.trim() || ' ';
+        message.textContent = value.replace(/[\r\n]+/g, ' ');
+        stage.style.setProperty('--board-bg', bgColor.value);
+        message.style.setProperty('--board-color', textColor.value);
+        message.className = `message ${effect.value === 'left' || effect.value === 'right' ? 'moving ' : ''}${effect.value}`;
+        open = true;
+        document.body.classList.add('board-open');
+        board.hidden = false;
+        requestAnimationFrame(() => { fitText(); requestAnimationFrame(fitText); });
+        const root = document.documentElement;
+        if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
+      }
+      function close() {
+        open = false;
+        document.body.classList.remove('board-open');
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      }
+      $('run').addEventListener('click', launch);
+      $('exit').addEventListener('click', close);
+      document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) close(); });
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && open) { /* 모바일 뒤로가기/해제 후에도 전광판은 유지 */ fitText(); } });
+      window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitText, 90); });
+      window.addEventListener('orientationchange', () => setTimeout(fitText, 250));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitText, 90); });
+    })();
+  </script>
+</body>
+</html>
